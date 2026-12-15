@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import HistorialCotizacionesList from "@/components/HistorialCotizacionesList";
 
 vi.mock("@react-pdf/renderer", () => ({
-  pdf: () => ({ toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }) }),
+  pdf: () => ({
+    toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }),
+  }),
   Document: () => null,
   Page: () => null,
   View: () => null,
@@ -54,7 +56,10 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockImplementation(() =>
-    Promise.resolve({ ok: true, json: async () => [cotizacionCompleta, cotizacionLegacy] })
+    Promise.resolve({
+      ok: true,
+      json: async () => [cotizacionCompleta, cotizacionLegacy],
+    })
   );
 });
 
@@ -83,5 +88,46 @@ describe("HistorialCotizacionesList — búsqueda con datos legacy", () => {
     // Sigue en pie y filtra correctamente.
     expect(screen.getByText("Nohora Stella Coronado")).toBeInTheDocument();
     expect(screen.queryByText("Reja antigua")).not.toBeInTheDocument();
+  });
+
+  it("pide confirmación, elimina la cotización y la quita del historial", async () => {
+    fetchMock.mockImplementation((url: string, options?: RequestInit) => {
+      if (options?.method === "DELETE") {
+        return Promise.resolve({ ok: true, status: 204 });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => [cotizacionCompleta],
+      });
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    const user = userEvent.setup();
+    render(<HistorialCotizacionesList />);
+    expect(await screen.findByText("COT-2026-0001")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Eliminar" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/cotizaciones/1",
+        expect.objectContaining({ method: "DELETE" })
+      );
+    });
+    expect(screen.queryByText("COT-2026-0001")).not.toBeInTheDocument();
+  });
+
+  it("no elimina si el usuario cancela la confirmación", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    const user = userEvent.setup();
+    render(<HistorialCotizacionesList />);
+    expect(await screen.findByText("COT-2026-0001")).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "Eliminar" })[0]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(window.confirm).toHaveBeenCalled();
+    expect(screen.getByText("COT-2026-0001")).toBeInTheDocument();
   });
 });

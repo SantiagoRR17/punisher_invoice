@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import Link from "next/link";
 import { formatCurrencyCOP } from "@/lib/currency";
 import { fetchFirmaDataUrl, fetchQrDataUrl } from "@/lib/brandAssets";
 import type { ClienteCuentaCobro, ItemCuentaCobro } from "@/models/CuentaCobro";
@@ -22,10 +23,13 @@ interface CuentaCobroApi {
   abonos: AbonoApi[];
   saldo: number;
   fecha: string;
+  notas?: string;
 }
 
 function formatFechaCorta(fecha: string): string {
-  return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" }).format(new Date(fecha));
+  return new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" }).format(
+    new Date(fecha)
+  );
 }
 
 export default function HistorialList() {
@@ -47,7 +51,9 @@ export default function HistorialList() {
         return response.json();
       })
       .then((data: CuentaCobroApi[]) => setCuentas(data))
-      .catch(() => setLoadError("No se pudo cargar el historial de cuentas de cobro."))
+      .catch(() =>
+        setLoadError("No se pudo cargar el historial de cuentas de cobro.")
+      )
       .finally(() => setIsLoading(false));
   }, []);
 
@@ -82,15 +88,26 @@ export default function HistorialList() {
       const data = await response.json();
 
       if (!response.ok) {
-        setRowErrors((prev) => ({ ...prev, [consecutivo]: data.error ?? "No se pudo registrar el abono." }));
+        setRowErrors((prev) => ({
+          ...prev,
+          [consecutivo]: data.error ?? "No se pudo registrar el abono.",
+        }));
         return;
       }
 
-      setCuentas((prev) => prev.map((c) => (c.consecutivo === consecutivo ? data : c)));
+      setCuentas((prev) =>
+        prev.map((c) => (c.consecutivo === consecutivo ? data : c))
+      );
       setAbonoInputs((prev) => ({ ...prev, [consecutivo]: "" }));
-      setRowMessages((prev) => ({ ...prev, [consecutivo]: "Abono registrado correctamente." }));
+      setRowMessages((prev) => ({
+        ...prev,
+        [consecutivo]: "Abono registrado correctamente.",
+      }));
     } catch {
-      setRowErrors((prev) => ({ ...prev, [consecutivo]: "Ocurrió un error inesperado." }));
+      setRowErrors((prev) => ({
+        ...prev,
+        [consecutivo]: "Ocurrió un error inesperado.",
+      }));
     } finally {
       setBusyConsecutivo(null);
     }
@@ -116,12 +133,13 @@ export default function HistorialList() {
   }
 
   async function handleDescargarPdf(cuenta: CuentaCobroApi) {
-    const [{ pdf }, { default: CuentaCobroPdf }, firmaUrl, qrUrl] = await Promise.all([
-      import("@react-pdf/renderer"),
-      import("@/components/pdf/CuentaCobroPdf"),
-      fetchFirmaDataUrl(),
-      fetchQrDataUrl(),
-    ]);
+    const [{ pdf }, { default: CuentaCobroPdf }, firmaUrl, qrUrl] =
+      await Promise.all([
+        import("@react-pdf/renderer"),
+        import("@/components/pdf/CuentaCobroPdf"),
+        fetchFirmaDataUrl(),
+        fetchQrDataUrl(),
+      ]);
 
     const blob = await pdf(
       <CuentaCobroPdf
@@ -131,8 +149,12 @@ export default function HistorialList() {
           consecutivo: cuenta.consecutivo,
           fecha: new Date(cuenta.fecha),
           total: cuenta.total,
-          abonos: cuenta.abonos.map((abono) => ({ valor: abono.valor, fecha: new Date(abono.fecha) })),
+          abonos: cuenta.abonos.map((abono) => ({
+            valor: abono.valor,
+            fecha: new Date(abono.fecha),
+          })),
           saldo: cuenta.saldo,
+          notas: cuenta.notas,
         }}
         firmaUrl={firmaUrl}
         qrUrl={qrUrl}
@@ -203,7 +225,9 @@ export default function HistorialList() {
       </div>
 
       {cuentasFiltradas.length === 0 ? (
-        <p className={styles.info}>No hay cuentas de cobro que coincidan con la búsqueda.</p>
+        <p className={styles.info}>
+          No hay cuentas de cobro que coincidan con la búsqueda.
+        </p>
       ) : (
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
@@ -228,11 +252,21 @@ export default function HistorialList() {
                     <tr>
                       <td data-label="Consecutivo">{cuenta.consecutivo}</td>
                       <td data-label="Cliente">{cuenta.cliente.nombre}</td>
-                      <td data-label="Fecha">{formatFechaCorta(cuenta.fecha)}</td>
-                      <td data-label="Total">{formatCurrencyCOP(cuenta.total)}</td>
-                      <td data-label="Saldo">{formatCurrencyCOP(cuenta.saldo)}</td>
+                      <td data-label="Fecha">
+                        {formatFechaCorta(cuenta.fecha)}
+                      </td>
+                      <td data-label="Total">
+                        {formatCurrencyCOP(cuenta.total)}
+                      </td>
+                      <td data-label="Saldo">
+                        {formatCurrencyCOP(cuenta.saldo)}
+                      </td>
                       <td data-label="Estado">
-                        <span className={pagada ? styles.badgePagada : styles.badgePendiente}>
+                        <span
+                          className={
+                            pagada ? styles.badgePagada : styles.badgePendiente
+                          }
+                        >
                           {pagada ? "Pagada" : "Pendiente"}
                         </span>
                       </td>
@@ -241,7 +275,9 @@ export default function HistorialList() {
                           type="button"
                           className={styles.linkButton}
                           onClick={() =>
-                            setExpandido(estaExpandido ? null : cuenta.consecutivo)
+                            setExpandido(
+                              estaExpandido ? null : cuenta.consecutivo
+                            )
                           }
                         >
                           {estaExpandido ? "Ocultar" : "Ver detalle"}
@@ -253,6 +289,12 @@ export default function HistorialList() {
                         >
                           Descargar PDF
                         </button>
+                        <Link
+                          className={styles.linkButton}
+                          href={`/cuenta-cobro/${encodeURIComponent(cuenta.consecutivo)}/editar`}
+                        >
+                          Editar
+                        </Link>
                       </td>
                     </tr>
 
@@ -272,28 +314,45 @@ export default function HistorialList() {
                               <tbody>
                                 {cuenta.items.map((item, index) => (
                                   <tr key={index}>
-                                    <td data-label="Descripción">{item.descripcion}</td>
-                                    <td data-label="Cantidad">{item.cantidad}</td>
+                                    <td data-label="Descripción">
+                                      {item.descripcion}
+                                    </td>
+                                    <td data-label="Cantidad">
+                                      {item.cantidad}
+                                    </td>
                                     <td data-label="Valor unitario">
                                       {formatCurrencyCOP(item.valorUnitario)}
                                     </td>
                                     <td data-label="Valor total">
-                                      {formatCurrencyCOP(item.cantidad * item.valorUnitario)}
+                                      {formatCurrencyCOP(
+                                        item.cantidad * item.valorUnitario
+                                      )}
                                     </td>
                                   </tr>
                                 ))}
                               </tbody>
                             </table>
 
+                            {cuenta.notas?.trim() && (
+                              <p className={styles.info}>
+                                Notas adicionales: {cuenta.notas}
+                              </p>
+                            )}
+
                             <div className={styles.abonosBlock}>
-                              <h3 className={styles.abonosTitle}>Abonos registrados</h3>
+                              <h3 className={styles.abonosTitle}>
+                                Abonos registrados
+                              </h3>
                               {cuenta.abonos.length === 0 ? (
-                                <p className={styles.info}>Sin abonos registrados todavía.</p>
+                                <p className={styles.info}>
+                                  Sin abonos registrados todavía.
+                                </p>
                               ) : (
                                 <ul className={styles.abonosList}>
                                   {cuenta.abonos.map((abono, index) => (
                                     <li key={index}>
-                                      {formatCurrencyCOP(abono.valor)} — {formatFechaCorta(abono.fecha)}
+                                      {formatCurrencyCOP(abono.valor)} —{" "}
+                                      {formatFechaCorta(abono.fecha)}
                                     </li>
                                   ))}
                                 </ul>
@@ -303,16 +362,21 @@ export default function HistorialList() {
                             {!pagada && (
                               <div className={styles.abonoForm}>
                                 <label className={styles.field}>
-                                  <span className={styles.label}>Nuevo abono</span>
+                                  <span className={styles.label}>
+                                    Nuevo abono
+                                  </span>
                                   <input
                                     className={styles.numberInput}
                                     type="number"
                                     min="0"
-                                    value={abonoInputs[cuenta.consecutivo] ?? ""}
+                                    value={
+                                      abonoInputs[cuenta.consecutivo] ?? ""
+                                    }
                                     onChange={(event) =>
                                       setAbonoInputs((prev) => ({
                                         ...prev,
-                                        [cuenta.consecutivo]: event.target.value,
+                                        [cuenta.consecutivo]:
+                                          event.target.value,
                                       }))
                                     }
                                   />
@@ -320,16 +384,27 @@ export default function HistorialList() {
                                 <button
                                   type="button"
                                   className={styles.secondaryButton}
-                                  disabled={busyConsecutivo === cuenta.consecutivo}
-                                  onClick={() => handleRegistrarAbonoManual(cuenta)}
+                                  disabled={
+                                    busyConsecutivo === cuenta.consecutivo
+                                  }
+                                  onClick={() =>
+                                    handleRegistrarAbonoManual(cuenta)
+                                  }
                                 >
                                   Registrar abono
                                 </button>
                                 <button
                                   type="button"
                                   className={styles.primaryButton}
-                                  disabled={busyConsecutivo === cuenta.consecutivo}
-                                  onClick={() => registrarAbono(cuenta.consecutivo, cuenta.saldo)}
+                                  disabled={
+                                    busyConsecutivo === cuenta.consecutivo
+                                  }
+                                  onClick={() =>
+                                    registrarAbono(
+                                      cuenta.consecutivo,
+                                      cuenta.saldo
+                                    )
+                                  }
                                 >
                                   Marcar como pagada
                                 </button>
@@ -342,7 +417,9 @@ export default function HistorialList() {
                               </p>
                             )}
                             {rowMessages[cuenta.consecutivo] && (
-                              <p className={styles.success}>{rowMessages[cuenta.consecutivo]}</p>
+                              <p className={styles.success}>
+                                {rowMessages[cuenta.consecutivo]}
+                              </p>
                             )}
                           </div>
                         </td>

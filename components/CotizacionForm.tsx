@@ -42,6 +42,7 @@ export interface CotizacionInicial {
   cliente: ClienteCotizacion;
   items: ItemCotizacion[];
   abono: number;
+  notas?: string;
 }
 
 interface CotizacionFormProps {
@@ -85,7 +86,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
         }
   );
   const [items, setItems] = useState<ItemRow[]>(() =>
-    initial && initial.items.length > 0 ? rowsFromItems(initial.items) : [createEmptyRow()]
+    initial && initial.items.length > 0
+      ? rowsFromItems(initial.items)
+      : [createEmptyRow()]
   );
   const [tipoAbono, setTipoAbono] = useState<TipoAbono>(() =>
     initial && initial.abono > 0 ? "manual" : "ninguno"
@@ -93,6 +96,7 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
   const [abonoManual, setAbonoManual] = useState(() =>
     initial && initial.abono > 0 ? String(initial.abono) : ""
   );
+  const [notas, setNotas] = useState(initial?.notas ?? "");
   const [errors, setErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -101,8 +105,14 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
     setCliente((prev) => ({ ...prev, [field]: value }));
   }
 
-  function updateItem(id: number, field: keyof Omit<ItemRow, "id">, value: string) {
-    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)));
+  function updateItem(
+    id: number,
+    field: keyof Omit<ItemRow, "id">,
+    value: string
+  ) {
+    setItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
   }
 
   function addItem() {
@@ -110,7 +120,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
   }
 
   function removeItem(id: number) {
-    setItems((prev) => (prev.length > 1 ? prev.filter((item) => item.id !== id) : prev));
+    setItems((prev) =>
+      prev.length > 1 ? prev.filter((item) => item.id !== id) : prev
+    );
   }
 
   function rowTotal(item: ItemRow): number {
@@ -132,11 +144,22 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
   const abonoCalculado = computeAbono(totalGeneral);
   const saldoCalculado = totalGeneral - abonoCalculado;
 
-  function validate(): { cliente: ClienteFormState; items: ParsedItem[]; abono: number } | null {
+  function validate(): {
+    cliente: ClienteFormState;
+    items: ParsedItem[];
+    abono: number;
+    notas: string;
+  } | null {
     const newErrors: string[] = [];
 
-    if (!cliente.nombre.trim()) newErrors.push("El nombre del cliente es obligatorio.");
-    if (!cliente.celular.trim()) newErrors.push("El celular del cliente es obligatorio.");
+    if (!cliente.nombre.trim())
+      newErrors.push("El nombre del cliente es obligatorio.");
+    if (!cliente.celular.trim())
+      newErrors.push("El celular del cliente es obligatorio.");
+    if (notas.length > 5000)
+      newErrors.push(
+        "Las notas adicionales no pueden superar 5000 caracteres."
+      );
 
     const parsedItems: ParsedItem[] = [];
     items.forEach((item, index) => {
@@ -146,18 +169,29 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
       }
       const cantidad = parsePositiveNumber(item.cantidad);
       if (cantidad === null) {
-        newErrors.push(`El ítem ${index + 1} necesita una cantidad válida mayor a cero.`);
+        newErrors.push(
+          `El ítem ${index + 1} necesita una cantidad válida mayor a cero.`
+        );
         return;
       }
       const valorUnitario = parsePositiveNumber(item.valorUnitario);
       if (valorUnitario === null) {
-        newErrors.push(`El ítem ${index + 1} necesita un valor unitario válido mayor a cero.`);
+        newErrors.push(
+          `El ítem ${index + 1} necesita un valor unitario válido mayor a cero.`
+        );
         return;
       }
-      parsedItems.push({ descripcion: item.descripcion.trim(), cantidad, valorUnitario });
+      parsedItems.push({
+        descripcion: item.descripcion.trim(),
+        cantidad,
+        valorUnitario,
+      });
     });
 
-    const total = parsedItems.reduce((sum, item) => sum + item.cantidad * item.valorUnitario, 0);
+    const total = parsedItems.reduce(
+      (sum, item) => sum + item.cantidad * item.valorUnitario,
+      0
+    );
 
     let abono = 0;
     if (tipoAbono === "manual") {
@@ -180,7 +214,7 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
     setErrors(newErrors);
     if (newErrors.length > 0) return null;
 
-    return { cliente, items: parsedItems, abono };
+    return { cliente, items: parsedItems, abono, notas: notas.trim() };
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -219,12 +253,13 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
       };
       const fecha = new Date(data.fecha);
 
-      const [{ pdf }, { default: CotizacionPdf }, firmaUrl, qrUrl] = await Promise.all([
-        import("@react-pdf/renderer"),
-        import("@/components/pdf/CotizacionPdf"),
-        fetchFirmaDataUrl(),
-        fetchQrDataUrl(),
-      ]);
+      const [{ pdf }, { default: CotizacionPdf }, firmaUrl, qrUrl] =
+        await Promise.all([
+          import("@react-pdf/renderer"),
+          import("@/components/pdf/CotizacionPdf"),
+          fetchFirmaDataUrl(),
+          fetchQrDataUrl(),
+        ]);
 
       const blob = await pdf(
         <CotizacionPdf
@@ -235,6 +270,7 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
             fecha,
             total: data.total,
             abono: data.abono,
+            notas: validated.notas,
           }}
           firmaUrl={firmaUrl}
           qrUrl={qrUrl}
@@ -309,7 +345,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
           </label>
 
           <label className={styles.field}>
-            <span className={styles.label}>{cliente.tipoDocumento === "NIT" ? "NIT" : "Cédula"}</span>
+            <span className={styles.label}>
+              {cliente.tipoDocumento === "NIT" ? "NIT" : "Cédula"}
+            </span>
             <input
               className={styles.input}
               type="text"
@@ -324,7 +362,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
               className={styles.input}
               type="text"
               value={cliente.direccion}
-              onChange={(event) => updateCliente("direccion", event.target.value)}
+              onChange={(event) =>
+                updateCliente("direccion", event.target.value)
+              }
             />
           </label>
 
@@ -338,6 +378,23 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
             />
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend className={styles.legend}>Notas adicionales</legend>
+        <label className={styles.field}>
+          <span className={styles.label}>
+            Notas específicas para el cliente (opcional)
+          </span>
+          <textarea
+            className={styles.textarea}
+            aria-label="Notas adicionales"
+            maxLength={5000}
+            rows={4}
+            value={notas}
+            onChange={(event) => setNotas(event.target.value)}
+          />
+        </label>
       </fieldset>
 
       <fieldset className={styles.fieldset}>
@@ -362,7 +419,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
                       className={styles.textarea}
                       aria-label={`Descripción del ítem ${index + 1}`}
                       value={item.descripcion}
-                      onChange={(event) => updateItem(item.id, "descripcion", event.target.value)}
+                      onChange={(event) =>
+                        updateItem(item.id, "descripcion", event.target.value)
+                      }
                       rows={2}
                     />
                   </td>
@@ -373,7 +432,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
                       type="number"
                       min="0"
                       value={item.cantidad}
-                      onChange={(event) => updateItem(item.id, "cantidad", event.target.value)}
+                      onChange={(event) =>
+                        updateItem(item.id, "cantidad", event.target.value)
+                      }
                     />
                   </td>
                   <td data-label="Valor unitario">
@@ -412,7 +473,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
           + Agregar ítem
         </button>
 
-        <p className={styles.total}>Total general: {formatCurrencyCOP(totalGeneral)}</p>
+        <p className={styles.total}>
+          Total general: {formatCurrencyCOP(totalGeneral)}
+        </p>
       </fieldset>
 
       <fieldset className={styles.fieldset}>
@@ -476,7 +539,9 @@ export default function CotizacionForm({ initial }: CotizacionFormProps = {}) {
 
         <div className={styles.resumen}>
           <p>Abono: {formatCurrencyCOP(abonoCalculado)}</p>
-          <p className={styles.saldo}>Saldo pendiente: {formatCurrencyCOP(saldoCalculado)}</p>
+          <p className={styles.saldo}>
+            Saldo pendiente: {formatCurrencyCOP(saldoCalculado)}
+          </p>
         </div>
       </fieldset>
 

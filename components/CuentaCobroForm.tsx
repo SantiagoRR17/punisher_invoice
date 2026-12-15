@@ -4,6 +4,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { formatCurrencyCOP } from "@/lib/currency";
 import { fetchFirmaDataUrl, fetchQrDataUrl } from "@/lib/brandAssets";
 import type {
+  AbonoCuentaCobro,
   ClienteCuentaCobro,
   ItemCuentaCobro,
   TipoDocumento,
@@ -40,10 +41,17 @@ export interface CuentaCobroInicial {
   cliente: ClienteCuentaCobro;
   items: ItemCuentaCobro[];
   abono: number;
+  notas?: string;
+}
+
+export interface CuentaCobroEdicion {
+  consecutivo: string;
+  abonos: AbonoCuentaCobro[];
 }
 
 interface CuentaCobroFormProps {
   initial?: CuentaCobroInicial;
+  edicion?: CuentaCobroEdicion;
 }
 
 let nextRowId = 1;
@@ -67,7 +75,10 @@ function parsePositiveNumber(value: string): number | null {
   return parsed;
 }
 
-export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) {
+export default function CuentaCobroForm({
+  initial,
+  edicion,
+}: CuentaCobroFormProps = {}) {
   const [cliente, setCliente] = useState<ClienteFormState>(() =>
     initial
       ? { ...initial.cliente }
@@ -81,7 +92,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
         }
   );
   const [items, setItems] = useState<ItemRow[]>(() =>
-    initial && initial.items.length > 0 ? rowsFromItems(initial.items) : [createEmptyRow()]
+    initial && initial.items.length > 0
+      ? rowsFromItems(initial.items)
+      : [createEmptyRow()]
   );
   const [tipoAbono, setTipoAbono] = useState<TipoAbono>(() =>
     initial && initial.abono > 0 ? "manual" : "ninguno"
@@ -89,6 +102,7 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
   const [abonoManual, setAbonoManual] = useState(() =>
     initial && initial.abono > 0 ? String(initial.abono) : ""
   );
+  const [notas, setNotas] = useState(initial?.notas ?? "");
   const [errors, setErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -97,8 +111,14 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
     setCliente((prev) => ({ ...prev, [field]: value }));
   }
 
-  function updateItem(id: number, field: keyof Omit<ItemRow, "id">, value: string) {
-    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)));
+  function updateItem(
+    id: number,
+    field: keyof Omit<ItemRow, "id">,
+    value: string
+  ) {
+    setItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
   }
 
   function addItem() {
@@ -106,7 +126,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
   }
 
   function removeItem(id: number) {
-    setItems((prev) => (prev.length > 1 ? prev.filter((item) => item.id !== id) : prev));
+    setItems((prev) =>
+      prev.length > 1 ? prev.filter((item) => item.id !== id) : prev
+    );
   }
 
   function rowTotal(item: ItemRow): number {
@@ -117,6 +139,8 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
   }
 
   const totalGeneral = items.reduce((sum, item) => sum + rowTotal(item), 0);
+  const abonosRegistrados =
+    edicion?.abonos.reduce((sum, abono) => sum + abono.valor, 0) ?? 0;
 
   function computeAbono(total: number): number {
     if (tipoAbono === "50") return total * 0.5;
@@ -125,14 +149,27 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
     return 0;
   }
 
-  const abonoCalculado = computeAbono(totalGeneral);
+  const abonoCalculado = edicion
+    ? abonosRegistrados
+    : computeAbono(totalGeneral);
   const saldoCalculado = totalGeneral - abonoCalculado;
 
-  function validate(): { cliente: ClienteFormState; items: ParsedItem[]; abonoInicial: number } | null {
+  function validate(): {
+    cliente: ClienteFormState;
+    items: ParsedItem[];
+    notas: string;
+    abonoInicial?: number;
+  } | null {
     const newErrors: string[] = [];
 
-    if (!cliente.nombre.trim()) newErrors.push("El nombre del cliente es obligatorio.");
-    if (!cliente.celular.trim()) newErrors.push("El celular del cliente es obligatorio.");
+    if (!cliente.nombre.trim())
+      newErrors.push("El nombre del cliente es obligatorio.");
+    if (!cliente.celular.trim())
+      newErrors.push("El celular del cliente es obligatorio.");
+    if (notas.length > 5000)
+      newErrors.push(
+        "Las notas adicionales no pueden superar 5000 caracteres."
+      );
 
     const parsedItems: ParsedItem[] = [];
     items.forEach((item, index) => {
@@ -142,41 +179,66 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
       }
       const cantidad = parsePositiveNumber(item.cantidad);
       if (cantidad === null) {
-        newErrors.push(`El ítem ${index + 1} necesita una cantidad válida mayor a cero.`);
+        newErrors.push(
+          `El ítem ${index + 1} necesita una cantidad válida mayor a cero.`
+        );
         return;
       }
       const valorUnitario = parsePositiveNumber(item.valorUnitario);
       if (valorUnitario === null) {
-        newErrors.push(`El ítem ${index + 1} necesita un valor unitario válido mayor a cero.`);
+        newErrors.push(
+          `El ítem ${index + 1} necesita un valor unitario válido mayor a cero.`
+        );
         return;
       }
-      parsedItems.push({ descripcion: item.descripcion.trim(), cantidad, valorUnitario });
+      parsedItems.push({
+        descripcion: item.descripcion.trim(),
+        cantidad,
+        valorUnitario,
+      });
     });
 
-    const total = parsedItems.reduce((sum, item) => sum + item.cantidad * item.valorUnitario, 0);
+    const total = parsedItems.reduce(
+      (sum, item) => sum + item.cantidad * item.valorUnitario,
+      0
+    );
 
     let abonoInicial = 0;
-    if (tipoAbono === "manual") {
-      const manual = parsePositiveNumber(abonoManual);
-      if (manual === null) {
-        newErrors.push("El valor de abono manual debe ser mayor a cero.");
-      } else {
-        abonoInicial = manual;
+    if (!edicion) {
+      if (tipoAbono === "manual") {
+        const manual = parsePositiveNumber(abonoManual);
+        if (manual === null) {
+          newErrors.push("El valor de abono manual debe ser mayor a cero.");
+        } else {
+          abonoInicial = manual;
+        }
+      } else if (tipoAbono === "50") {
+        abonoInicial = total * 0.5;
+      } else if (tipoAbono === "60") {
+        abonoInicial = total * 0.6;
       }
-    } else if (tipoAbono === "50") {
-      abonoInicial = total * 0.5;
-    } else if (tipoAbono === "60") {
-      abonoInicial = total * 0.6;
     }
 
-    if (newErrors.length === 0 && abonoInicial > total) {
-      newErrors.push("El abono no puede ser mayor al total de la cuenta.");
+    if (newErrors.length === 0) {
+      const pagosAplicados = edicion ? abonosRegistrados : abonoInicial;
+      if (pagosAplicados > total) {
+        newErrors.push(
+          edicion
+            ? "El total no puede ser menor que los abonos ya registrados."
+            : "El abono no puede ser mayor al total de la cuenta."
+        );
+      }
     }
 
     setErrors(newErrors);
     if (newErrors.length > 0) return null;
 
-    return { cliente, items: parsedItems, abonoInicial };
+    return {
+      cliente,
+      items: parsedItems,
+      notas: notas.trim(),
+      ...(edicion ? {} : { abonoInicial }),
+    };
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -189,30 +251,43 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/cuentas-cobro", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(validated),
-      });
-
-      if (!response.ok) {
-        setErrors(["No se pudo guardar la cuenta de cobro. Intenta de nuevo."]);
-        return;
-      }
+      const response = await fetch(
+        edicion
+          ? `/api/cuentas-cobro/${encodeURIComponent(edicion.consecutivo)}`
+          : "/api/cuentas-cobro",
+        {
+          method: edicion ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(validated),
+        }
+      );
 
       const data = (await response.json()) as {
         consecutivo: string;
         total: number;
         saldo: number;
         fecha: string;
+        abonos?: AbonoCuentaCobro[];
+        error?: string;
       };
 
-      const [{ pdf }, { default: CuentaCobroPdf }, firmaUrl, qrUrl] = await Promise.all([
-        import("@react-pdf/renderer"),
-        import("@/components/pdf/CuentaCobroPdf"),
-        fetchFirmaDataUrl(),
-        fetchQrDataUrl(),
-      ]);
+      if (!response.ok) {
+        setErrors([
+          data.error ??
+            (edicion
+              ? "No se pudo actualizar la cuenta de cobro."
+              : "No se pudo guardar la cuenta de cobro. Intenta de nuevo."),
+        ]);
+        return;
+      }
+
+      const [{ pdf }, { default: CuentaCobroPdf }, firmaUrl, qrUrl] =
+        await Promise.all([
+          import("@react-pdf/renderer"),
+          import("@/components/pdf/CuentaCobroPdf"),
+          fetchFirmaDataUrl(),
+          fetchQrDataUrl(),
+        ]);
 
       const fecha = new Date(data.fecha);
       const blob = await pdf(
@@ -223,8 +298,13 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
             consecutivo: data.consecutivo,
             fecha,
             total: data.total,
-            abonos: validated.abonoInicial > 0 ? [{ valor: validated.abonoInicial, fecha }] : [],
+            abonos: edicion
+              ? edicion.abonos
+              : validated.abonoInicial && validated.abonoInicial > 0
+                ? [{ valor: validated.abonoInicial, fecha }]
+                : [],
             saldo: data.saldo,
+            notas: validated.notas,
           }}
           firmaUrl={firmaUrl}
           qrUrl={qrUrl}
@@ -241,7 +321,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
       URL.revokeObjectURL(url);
 
       setSuccessMessage(
-        `Cuenta de cobro ${data.consecutivo} guardada y PDF descargado correctamente.`
+        edicion
+          ? `Cuenta de cobro ${data.consecutivo} actualizada y PDF descargado correctamente.`
+          : `Cuenta de cobro ${data.consecutivo} guardada y PDF descargado correctamente.`
       );
     } catch {
       setErrors(["Ocurrió un error inesperado al generar la cuenta de cobro."]);
@@ -297,7 +379,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
           </label>
 
           <label className={styles.field}>
-            <span className={styles.label}>{cliente.tipoDocumento === "NIT" ? "NIT" : "Cédula"}</span>
+            <span className={styles.label}>
+              {cliente.tipoDocumento === "NIT" ? "NIT" : "Cédula"}
+            </span>
             <input
               className={styles.input}
               type="text"
@@ -312,7 +396,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
               className={styles.input}
               type="text"
               value={cliente.direccion}
-              onChange={(event) => updateCliente("direccion", event.target.value)}
+              onChange={(event) =>
+                updateCliente("direccion", event.target.value)
+              }
             />
           </label>
 
@@ -350,7 +436,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
                       className={styles.textarea}
                       aria-label={`Descripción del ítem ${index + 1}`}
                       value={item.descripcion}
-                      onChange={(event) => updateItem(item.id, "descripcion", event.target.value)}
+                      onChange={(event) =>
+                        updateItem(item.id, "descripcion", event.target.value)
+                      }
                       rows={2}
                     />
                   </td>
@@ -361,7 +449,9 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
                       type="number"
                       min="0"
                       value={item.cantidad}
-                      onChange={(event) => updateItem(item.id, "cantidad", event.target.value)}
+                      onChange={(event) =>
+                        updateItem(item.id, "cantidad", event.target.value)
+                      }
                     />
                   </td>
                   <td data-label="Valor unitario">
@@ -404,52 +494,73 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
       </fieldset>
 
       <fieldset className={styles.fieldset}>
-        <legend className={styles.legend}>Abono inicial</legend>
+        <legend className={styles.legend}>Notas adicionales</legend>
+        <label className={styles.field}>
+          <span className={styles.label}>
+            Notas específicas para el cliente (opcional)
+          </span>
+          <textarea
+            className={styles.textarea}
+            aria-label="Notas adicionales"
+            maxLength={5000}
+            rows={4}
+            value={notas}
+            onChange={(event) => setNotas(event.target.value)}
+          />
+        </label>
+      </fieldset>
 
-        <div className={styles.abonoOptions}>
-          <label className={styles.radioOption}>
-            <input
-              type="radio"
-              name="tipoAbono"
-              value="ninguno"
-              checked={tipoAbono === "ninguno"}
-              onChange={() => setTipoAbono("ninguno")}
-            />
-            Ninguno
-          </label>
-          <label className={styles.radioOption}>
-            <input
-              type="radio"
-              name="tipoAbono"
-              value="50"
-              checked={tipoAbono === "50"}
-              onChange={() => setTipoAbono("50")}
-            />
-            50%
-          </label>
-          <label className={styles.radioOption}>
-            <input
-              type="radio"
-              name="tipoAbono"
-              value="60"
-              checked={tipoAbono === "60"}
-              onChange={() => setTipoAbono("60")}
-            />
-            60%
-          </label>
-          <label className={styles.radioOption}>
-            <input
-              type="radio"
-              name="tipoAbono"
-              value="manual"
-              checked={tipoAbono === "manual"}
-              onChange={() => setTipoAbono("manual")}
-            />
-            Valor manual
-          </label>
-        </div>
+      <fieldset className={styles.fieldset}>
+        <legend className={styles.legend}>
+          {edicion ? "Abonos y saldo" : "Abono inicial"}
+        </legend>
 
-        {tipoAbono === "manual" && (
+        {!edicion && (
+          <div className={styles.abonoOptions}>
+            <label className={styles.radioOption}>
+              <input
+                type="radio"
+                name="tipoAbono"
+                value="ninguno"
+                checked={tipoAbono === "ninguno"}
+                onChange={() => setTipoAbono("ninguno")}
+              />
+              Ninguno
+            </label>
+            <label className={styles.radioOption}>
+              <input
+                type="radio"
+                name="tipoAbono"
+                value="50"
+                checked={tipoAbono === "50"}
+                onChange={() => setTipoAbono("50")}
+              />
+              50%
+            </label>
+            <label className={styles.radioOption}>
+              <input
+                type="radio"
+                name="tipoAbono"
+                value="60"
+                checked={tipoAbono === "60"}
+                onChange={() => setTipoAbono("60")}
+              />
+              60%
+            </label>
+            <label className={styles.radioOption}>
+              <input
+                type="radio"
+                name="tipoAbono"
+                value="manual"
+                checked={tipoAbono === "manual"}
+                onChange={() => setTipoAbono("manual")}
+              />
+              Valor manual
+            </label>
+          </div>
+        )}
+
+        {!edicion && tipoAbono === "manual" && (
           <label className={styles.field}>
             <span className={styles.label}>Valor del abono</span>
             <input
@@ -463,8 +574,13 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
         )}
 
         <div className={styles.resumen}>
-          <p>Abono: {formatCurrencyCOP(abonoCalculado)}</p>
-          <p className={styles.saldo}>Saldo pendiente: {formatCurrencyCOP(saldoCalculado)}</p>
+          <p>
+            {edicion ? "Abonos registrados:" : "Abono:"}{" "}
+            {formatCurrencyCOP(abonoCalculado)}
+          </p>
+          <p className={styles.saldo}>
+            Saldo pendiente: {formatCurrencyCOP(saldoCalculado)}
+          </p>
         </div>
       </fieldset>
 
@@ -479,7 +595,13 @@ export default function CuentaCobroForm({ initial }: CuentaCobroFormProps = {}) 
       {successMessage && <p className={styles.success}>{successMessage}</p>}
 
       <button className={styles.submit} type="submit" disabled={isSubmitting}>
-        {isSubmitting ? "Generando..." : "Descargar PDF"}
+        {isSubmitting
+          ? edicion
+            ? "Guardando cambios..."
+            : "Generando..."
+          : edicion
+            ? "Guardar cambios y descargar PDF"
+            : "Descargar PDF"}
       </button>
     </form>
   );

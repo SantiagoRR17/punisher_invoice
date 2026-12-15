@@ -6,6 +6,7 @@ import {
   getCotizacion,
   listCotizaciones,
   saveCotizacion,
+  softDeleteCotizacion,
   updateCotizacion,
   type NuevaCotizacionInput,
 } from "@/services/cotizacionService";
@@ -31,7 +32,13 @@ const baseInput: NuevaCotizacionInput = {
     direccion: "Cl 74a #78 16",
     celular: "300 123 4567",
   },
-  items: [{ descripcion: "Portón levadizo de 320x230", cantidad: 1, valorUnitario: 8900000 }],
+  items: [
+    {
+      descripcion: "Portón levadizo de 320x230",
+      cantidad: 1,
+      valorUnitario: 8900000,
+    },
+  ],
   abono: 0,
 };
 
@@ -45,7 +52,9 @@ describe("saveCotizacion", () => {
     expect(guardada.saldo).toBe(4450000);
 
     const db = await getDb();
-    const stored = await db.collection("cotizaciones").findOne({ consecutivo: guardada.consecutivo });
+    const stored = await db
+      .collection("cotizaciones")
+      .findOne({ consecutivo: guardada.consecutivo });
 
     expect(stored?.cliente.nombre).toBe("Nohora Stella Coronado");
     expect(stored?.total).toBe(8900000);
@@ -53,12 +62,28 @@ describe("saveCotizacion", () => {
     expect(stored?.createdAt).toBeInstanceOf(Date);
   });
 
+  it("guarda las notas adicionales", async () => {
+    const guardada = await saveCotizacion({
+      ...baseInput,
+      notas: "  Entrega especial  ",
+    });
+    const db = await getDb();
+    const stored = await db
+      .collection("cotizaciones")
+      .findOne({ consecutivo: guardada.consecutivo });
+
+    expect(stored?.notas).toBe("Entrega especial");
+  });
+
   it("asigna consecutivos COT crecientes", async () => {
     const primera = await saveCotizacion(baseInput);
     const segunda = await saveCotizacion(baseInput);
 
-    const numero = (consecutivo: string) => Number(consecutivo.split("-").at(-1));
-    expect(numero(primera.consecutivo)).toBeLessThan(numero(segunda.consecutivo));
+    const numero = (consecutivo: string) =>
+      Number(consecutivo.split("-").at(-1));
+    expect(numero(primera.consecutivo)).toBeLessThan(
+      numero(segunda.consecutivo)
+    );
   });
 });
 
@@ -73,7 +98,9 @@ describe("listCotizaciones", () => {
     const guardada = await saveCotizacion(baseInput);
     const todas = await listCotizaciones();
 
-    const encontrada = todas.find((c) => c.consecutivo === guardada.consecutivo);
+    const encontrada = todas.find(
+      (c) => c.consecutivo === guardada.consecutivo
+    );
     expect(encontrada).toBeDefined();
     expect(typeof encontrada?._id).toBe("string");
   });
@@ -86,7 +113,9 @@ describe("normalización de cotizaciones legacy", () => {
     const db = await getDb();
     const { insertedId } = await db.collection("cotizaciones").insertOne({
       cliente: { direccion: "Cl 1 #2 3" },
-      items: [{ descripcion: "Reja antigua", cantidad: 1, valorUnitario: 100000 }],
+      items: [
+        { descripcion: "Reja antigua", cantidad: 1, valorUnitario: 100000 },
+      ],
       total: 100000,
       fecha: new Date(),
       createdAt: new Date(),
@@ -147,7 +176,9 @@ describe("updateCotizacion", () => {
 
     const actualizada = await updateCotizacion(id, {
       cliente: { ...baseInput.cliente, nombre: "Cliente Editado" },
-      items: [{ descripcion: "Reja nueva", cantidad: 2, valorUnitario: 1000000 }],
+      items: [
+        { descripcion: "Reja nueva", cantidad: 2, valorUnitario: 1000000 },
+      ],
       abono: 500000,
     });
 
@@ -157,7 +188,9 @@ describe("updateCotizacion", () => {
     expect(actualizada.saldo).toBe(1500000);
 
     const db = await getDb();
-    const stored = await db.collection("cotizaciones").findOne({ consecutivo: guardada.consecutivo });
+    const stored = await db
+      .collection("cotizaciones")
+      .findOne({ consecutivo: guardada.consecutivo });
     expect(stored?.cliente.nombre).toBe("Cliente Editado");
     expect(stored?.total).toBe(2000000);
   });
@@ -172,5 +205,38 @@ describe("updateCotizacion", () => {
     await expect(updateCotizacion("id-malo", baseInput)).rejects.toBeInstanceOf(
       CotizacionNoEncontradaError
     );
+  });
+
+  describe("softDeleteCotizacion", () => {
+    it("oculta la cotización sin borrar el documento ni reutilizar el consecutivo", async () => {
+      const guardada = await saveCotizacion(baseInput);
+      const id = await idPorConsecutivo(guardada.consecutivo);
+
+      await softDeleteCotizacion(id);
+
+      const db = await getDb();
+      const stored = await db
+        .collection("cotizaciones")
+        .findOne({ consecutivo: guardada.consecutivo });
+      expect(stored?.deletedAt).toBeInstanceOf(Date);
+      expect(await getCotizacion(id)).toBeNull();
+      expect((await listCotizaciones()).some((item) => item._id === id)).toBe(
+        false
+      );
+      await expect(updateCotizacion(id, baseInput)).rejects.toBeInstanceOf(
+        CotizacionNoEncontradaError
+      );
+
+      const siguiente = await saveCotizacion(baseInput);
+      expect(Number(siguiente.consecutivo.split("-").at(-1))).toBeGreaterThan(
+        Number(guardada.consecutivo.split("-").at(-1))
+      );
+    });
+
+    it("devuelve error si el id no existe", async () => {
+      await expect(
+        softDeleteCotizacion("ffffffffffffffffffffffff")
+      ).rejects.toBeInstanceOf(CotizacionNoEncontradaError);
+    });
   });
 });

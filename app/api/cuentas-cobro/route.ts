@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { listCuentasCobro, saveCuentaCobro } from "@/services/cuentaCobroService";
+import {
+  listCuentasCobro,
+  saveCuentaCobro,
+} from "@/services/cuentaCobroService";
 import type { ClienteCuentaCobro, ItemCuentaCobro } from "@/models/CuentaCobro";
 
 const MAX_TEXTO = 200;
@@ -8,6 +11,7 @@ const MAX_DESCRIPCION = 5000;
 const MAX_ITEMS = 50;
 const MAX_CANTIDAD = 10_000;
 const MAX_VALOR_UNITARIO = 1_000_000_000;
+const MAX_NOTAS = 5000;
 
 export async function GET() {
   const session = await auth();
@@ -40,7 +44,8 @@ function isValidCliente(cliente: unknown): cliente is ClienteCuentaCobro {
 }
 
 function isValidItems(items: unknown): items is ItemCuentaCobro[] {
-  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return false;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS)
+    return false;
 
   return items.every((item) => {
     if (!item || typeof item !== "object") return false;
@@ -63,7 +68,18 @@ function isValidItems(items: unknown): items is ItemCuentaCobro[] {
 }
 
 function isValidAbonoInicial(abonoInicial: unknown): abonoInicial is number {
-  return typeof abonoInicial === "number" && Number.isFinite(abonoInicial) && abonoInicial >= 0;
+  return (
+    typeof abonoInicial === "number" &&
+    Number.isFinite(abonoInicial) &&
+    abonoInicial >= 0
+  );
+}
+
+function isValidNotas(notas: unknown): notas is string | undefined {
+  return (
+    notas === undefined ||
+    (typeof notas === "string" && notas.length <= MAX_NOTAS)
+  );
 }
 
 export async function POST(request: Request) {
@@ -78,9 +94,13 @@ export async function POST(request: Request) {
     !body ||
     !isValidCliente(body.cliente) ||
     !isValidItems(body.items) ||
-    !isValidAbonoInicial(body.abonoInicial)
+    !isValidAbonoInicial(body.abonoInicial) ||
+    !isValidNotas(body.notas)
   ) {
-    return NextResponse.json({ error: "Datos de la cuenta de cobro inválidos." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Datos de la cuenta de cobro inválidos." },
+      { status: 400 }
+    );
   }
 
   const total = (body.items as ItemCuentaCobro[]).reduce(
@@ -99,6 +119,7 @@ export async function POST(request: Request) {
     cliente: body.cliente,
     items: body.items,
     abonoInicial: body.abonoInicial,
+    notas: body.notas ?? "",
   });
 
   return NextResponse.json(cuenta, { status: 201 });

@@ -1,7 +1,14 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getNextConsecutivo, formatConsecutivo } from "@/services/consecutivoService";
-import type { ClienteCotizacion, Cotizacion, ItemCotizacion } from "@/models/Cotizacion";
+import {
+  getNextConsecutivo,
+  formatConsecutivo,
+} from "@/services/consecutivoService";
+import type {
+  ClienteCotizacion,
+  Cotizacion,
+  ItemCotizacion,
+} from "@/models/Cotizacion";
 
 const COTIZACIONES_COLLECTION = "cotizaciones";
 
@@ -12,7 +19,9 @@ const COTIZACIONES_COLLECTION = "cotizaciones";
  * búsqueda del historial lance excepciones al llamar `.toLowerCase()` sobre
  * campos indefinidos. Los valores existentes se conservan intactos.
  */
-function normalizeCliente(cliente: Partial<ClienteCotizacion> | undefined | null): ClienteCotizacion {
+function normalizeCliente(
+  cliente: Partial<ClienteCotizacion> | undefined | null
+): ClienteCotizacion {
   return {
     tipoDocumento: cliente?.tipoDocumento === "NIT" ? "NIT" : "CC",
     tratamiento: cliente?.tratamiento === "Señor" ? "Señor" : "Señora",
@@ -27,6 +36,7 @@ export interface NuevaCotizacionInput {
   cliente: ClienteCotizacion;
   items: ItemCotizacion[];
   abono: number;
+  notas?: string;
 }
 
 export interface CotizacionGuardada {
@@ -37,8 +47,13 @@ export interface CotizacionGuardada {
   fecha: Date;
 }
 
-export async function saveCotizacion(input: NuevaCotizacionInput): Promise<CotizacionGuardada> {
-  const total = input.items.reduce((sum, item) => sum + item.cantidad * item.valorUnitario, 0);
+export async function saveCotizacion(
+  input: NuevaCotizacionInput
+): Promise<CotizacionGuardada> {
+  const total = input.items.reduce(
+    (sum, item) => sum + item.cantidad * item.valorUnitario,
+    0
+  );
   const abono = input.abono;
   const saldo = total - abono;
 
@@ -58,9 +73,12 @@ export async function saveCotizacion(input: NuevaCotizacionInput): Promise<Cotiz
     abono,
     fecha,
     createdAt: new Date(),
+    ...(input.notas?.trim() ? { notas: input.notas.trim() } : {}),
   };
 
-  await db.collection<Omit<Cotizacion, "_id">>(COTIZACIONES_COLLECTION).insertOne(cotizacion);
+  await db
+    .collection<Omit<Cotizacion, "_id">>(COTIZACIONES_COLLECTION)
+    .insertOne(cotizacion);
 
   return { consecutivo, total, abono, saldo, fecha };
 }
@@ -69,7 +87,9 @@ export async function listCotizaciones(): Promise<Cotizacion[]> {
   const db = await getDb();
   const cotizaciones = await db
     .collection<Cotizacion>(COTIZACIONES_COLLECTION)
-    .find({})
+    .find({
+      $or: [{ deletedAt: { $exists: false } }, { deletedAt: null }],
+    })
     .sort({ createdAt: -1 })
     .toArray();
 
@@ -91,7 +111,10 @@ export async function getCotizacion(id: string): Promise<Cotizacion | null> {
   const db = await getDb();
   const cotizacion = await db
     .collection<Cotizacion>(COTIZACIONES_COLLECTION)
-    .findOne({ _id: new ObjectId(id) as unknown as string });
+    .findOne({
+      _id: new ObjectId(id) as unknown as string,
+      $or: [{ deletedAt: { $exists: false } }, { deletedAt: null }],
+    });
 
   return cotizacion
     ? {
@@ -119,7 +142,10 @@ export async function updateCotizacion(
     throw new CotizacionNoEncontradaError();
   }
 
-  const total = input.items.reduce((sum, item) => sum + item.cantidad * item.valorUnitario, 0);
+  const total = input.items.reduce(
+    (sum, item) => sum + item.cantidad * item.valorUnitario,
+    0
+  );
   const abono = input.abono;
   const saldo = total - abono;
 
@@ -129,8 +155,19 @@ export async function updateCotizacion(
   const resultado = await db
     .collection<Cotizacion>(COTIZACIONES_COLLECTION)
     .findOneAndUpdate(
-      { _id: new ObjectId(id) as unknown as string },
-      { $set: { cliente: input.cliente, items: input.items, total, abono } },
+      {
+        _id: new ObjectId(id) as unknown as string,
+        $or: [{ deletedAt: { $exists: false } }, { deletedAt: null }],
+      },
+      {
+        $set: {
+          cliente: input.cliente,
+          items: input.items,
+          total,
+          abono,
+          notas: input.notas?.trim() ?? "",
+        },
+      },
       { returnDocument: "after" }
     );
 
@@ -138,5 +175,33 @@ export async function updateCotizacion(
     throw new CotizacionNoEncontradaError();
   }
 
-  return { consecutivo: resultado.consecutivo, total, abono, saldo, fecha: resultado.fecha };
+  return {
+    consecutivo: resultado.consecutivo,
+    total,
+    abono,
+    saldo,
+    fecha: resultado.fecha,
+  };
+}
+
+export async function softDeleteCotizacion(id: string): Promise<void> {
+  if (!ObjectId.isValid(id)) {
+    throw new CotizacionNoEncontradaError();
+  }
+
+  const db = await getDb();
+  const result = await db
+    .collection<Cotizacion>(COTIZACIONES_COLLECTION)
+    .findOneAndUpdate(
+      {
+        _id: new ObjectId(id) as unknown as string,
+        $or: [{ deletedAt: { $exists: false } }, { deletedAt: null }],
+      },
+      { $set: { deletedAt: new Date() } },
+      { returnDocument: "after" }
+    );
+
+  if (!result) {
+    throw new CotizacionNoEncontradaError();
+  }
 }

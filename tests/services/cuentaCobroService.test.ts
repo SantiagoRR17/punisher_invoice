@@ -2,11 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { getDb } from "@/lib/mongodb";
 import {
+  AbonosExcedenTotalError,
   CuentaCobroNoEncontradaError,
   SaldoInsuficienteError,
+  getCuentaCobro,
   listCuentasCobro,
   registrarAbono,
   saveCuentaCobro,
+  updateCuentaCobro,
 } from "@/services/cuentaCobroService";
 
 let mongoServer: MongoMemoryServer;
@@ -34,7 +37,13 @@ describe("saveCuentaCobro", () => {
   it("calcula el total, asigna consecutivo y guarda la cuenta con abono cero", async () => {
     const resultado = await saveCuentaCobro({
       cliente,
-      items: [{ descripcion: "Mantenimiento de portón", cantidad: 2, valorUnitario: 100000 }],
+      items: [
+        {
+          descripcion: "Mantenimiento de portón",
+          cantidad: 2,
+          valorUnitario: 100000,
+        },
+      ],
       abonoInicial: 0,
     });
 
@@ -43,7 +52,9 @@ describe("saveCuentaCobro", () => {
     expect(resultado.consecutivo).toMatch(/^CC-\d{4}-0001$/);
 
     const db = await getDb();
-    const stored = await db.collection("cuentasCobro").findOne({ consecutivo: resultado.consecutivo });
+    const stored = await db
+      .collection("cuentasCobro")
+      .findOne({ consecutivo: resultado.consecutivo });
 
     expect(stored?.abonos).toEqual([]);
   });
@@ -51,7 +62,13 @@ describe("saveCuentaCobro", () => {
   it("calcula el saldo pendiente cuando hay un abono inicial", async () => {
     const resultado = await saveCuentaCobro({
       cliente,
-      items: [{ descripcion: "Reparación de reja", cantidad: 1, valorUnitario: 500000 }],
+      items: [
+        {
+          descripcion: "Reparación de reja",
+          cantidad: 1,
+          valorUnitario: 500000,
+        },
+      ],
       abonoInicial: 250000,
     });
 
@@ -59,7 +76,9 @@ describe("saveCuentaCobro", () => {
     expect(resultado.saldo).toBe(250000);
 
     const db = await getDb();
-    const stored = await db.collection("cuentasCobro").findOne({ consecutivo: resultado.consecutivo });
+    const stored = await db
+      .collection("cuentasCobro")
+      .findOne({ consecutivo: resultado.consecutivo });
 
     expect(stored?.abonos).toHaveLength(1);
     expect(stored?.abonos[0].valor).toBe(250000);
@@ -128,9 +147,9 @@ describe("registrarAbono", () => {
       abonoInicial: 0,
     });
 
-    await expect(registrarAbono(creada.consecutivo, 1500)).rejects.toBeInstanceOf(
-      SaldoInsuficienteError
-    );
+    await expect(
+      registrarAbono(creada.consecutivo, 1500)
+    ).rejects.toBeInstanceOf(SaldoInsuficienteError);
   });
 
   it("lanza un error si el consecutivo no existe", async () => {
@@ -158,7 +177,105 @@ describe("registrarAbono", () => {
     expect(rechazados).toHaveLength(1);
 
     const db = await getDb();
-    const final = await db.collection("cuentasCobro").findOne({ consecutivo: creada.consecutivo });
+    const final = await db
+      .collection("cuentasCobro")
+      .findOne({ consecutivo: creada.consecutivo });
     expect(final?.saldo).toBe(300);
+  });
+});
+
+describe("updateCuentaCobro", () => {
+  it("actualiza cliente, ítems y notas preservando abonos y consecutivo", async () => {
+    const creada = await saveCuentaCobro({
+      cliente,
+      items: [
+        { descripcion: "Trabajo original", cantidad: 1, valorUnitario: 1000 },
+      ],
+      abonoInicial: 200,
+    });
+    const cuentaAntes = await getCuentaCobro(creada.consecutivo);
+    const abonosAntes = cuentaAntes!.abonos;
+
+    const actualizada = await updateCuentaCobro(creada.consecutivo, {
+      cliente: { ...cliente, nombre: "Cliente actualizado" },
+      items: [
+        { descripcion: "Trabajo actualizado", cantidad: 2, valorUnitario: 500 },
+      ],
+      notas: "Entrega en horario acordado",
+    });
+
+    expect(actualizada.consecutivo).toBe(creada.consecutivo);
+    expect(actualizada.cliente.nombre).toBe("Cliente actualizado");
+    expect(actualizada.items[0].descripcion).toBe("Trabajo actualizado");
+    expect(actualizada.total).toBe(1000);
+    expect(actualizada.abonos).toEqual(abonosAntes);
+    expect(actualizada.saldo).toBe(800);
+    expect(actualizada.notas).toBe("Entrega en horario acordado");
+    expect(actualizada.fecha).toEqual(cuentaAntes?.fecha);
+    expect(actualizada.createdAt).toEqual(cuentaAntes?.createdAt);
+  });
+
+  it("rechaza un total menor a los abonos y no cambia la cuenta", async () => {
+    const creada = await saveCuentaCobro({
+      cliente,
+      items: [{ descripcion: "Trabajo", cantidad: 1, valorUnitario: 1000 }],
+      abonoInicial: 800,
+    });
+
+    await expect(
+      updateCuentaCobro(creada.consecutivo, {
+        cliente,
+        items: [
+          { descripcion: "Trabajo ajustado", cantidad: 1, valorUnitario: 500 },
+        ],
+      })
+    ).rejects.toBeInstanceOf(AbonosExcedenTotalError);
+
+    const cuenta = await getCuentaCobro(creada.consecutivo);
+    expect(cuenta?.total).toBe(1000);
+    expect(cuenta?.saldo).toBe(200);
+    expect(cuenta?.items[0].descripcion).toBe("Trabajo");
+  });
+
+  it("devuelve error para un consecutivo inexistente", async () => {
+    await expect(
+      updateCuentaCobro("CC-9999-9999", {
+        cliente,
+        items: [{ descripcion: "Trabajo", cantidad: 1, valorUnitario: 100 }],
+      })
+    ).rejects.toBeInstanceOf(CuentaCobroNoEncontradaError);
+  });
+
+  it("evita que una edición concurrente con abono deje el saldo negativo", async () => {
+    const creada = await saveCuentaCobro({
+      cliente,
+      items: [{ descripcion: "Trabajo", cantidad: 1, valorUnitario: 1000 }],
+      abonoInicial: 0,
+    });
+
+    const resultados = await Promise.allSettled([
+      updateCuentaCobro(creada.consecutivo, {
+        cliente,
+        items: [
+          { descripcion: "Trabajo ajustado", cantidad: 1, valorUnitario: 500 },
+        ],
+      }),
+      registrarAbono(creada.consecutivo, 800),
+    ]);
+
+    expect(
+      resultados.filter((resultado) => resultado.status === "fulfilled")
+    ).toHaveLength(1);
+    expect(
+      resultados.filter((resultado) => resultado.status === "rejected")
+    ).toHaveLength(1);
+
+    const cuenta = await getCuentaCobro(creada.consecutivo);
+    const totalAbonos = cuenta!.abonos.reduce(
+      (sum, abono) => sum + abono.valor,
+      0
+    );
+    expect(cuenta!.saldo).toBe(cuenta!.total - totalAbonos);
+    expect(cuenta!.saldo).toBeGreaterThanOrEqual(0);
   });
 });

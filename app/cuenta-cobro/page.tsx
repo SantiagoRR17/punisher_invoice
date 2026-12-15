@@ -1,5 +1,7 @@
 import Link from "next/link";
-import CuentaCobroForm, { type CuentaCobroInicial } from "@/components/CuentaCobroForm";
+import CuentaCobroForm, {
+  type CuentaCobroInicial,
+} from "@/components/CuentaCobroForm";
 import { getCotizacion } from "@/services/cotizacionService";
 import styles from "./cuenta-cobro.module.css";
 
@@ -18,6 +20,7 @@ export default async function CuentaCobroPage({
         cliente: cotizacion.cliente,
         items: cotizacion.items,
         abono: cotizacion.abono,
+        notas: cotizacion.notas,
       };
     }
   }
@@ -39,7 +42,10 @@ export default async function CuentaCobroPage({
         <span className={styles.footerIcon} aria-hidden="true">
           ⚒
         </span>
-        <span>El Taller del Soldador — Soluciones metálicas con calidad, fuerza y compromiso</span>
+        <span>
+          El Taller del Soldador — Soluciones metálicas con calidad, fuerza y
+          compromiso
+        </span>
       </footer>
     </main>
   );

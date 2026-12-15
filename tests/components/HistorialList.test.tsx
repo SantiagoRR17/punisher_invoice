@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import HistorialList from "@/components/HistorialList";
 
 vi.mock("@react-pdf/renderer", () => ({
-  pdf: () => ({ toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }) }),
+  pdf: () => ({
+    toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }),
+  }),
   Document: () => null,
   Page: () => null,
   View: () => null,
@@ -70,6 +78,10 @@ describe("HistorialList", () => {
 
     expect(await screen.findByText("CC-2026-0001")).toBeInTheDocument();
     expect(screen.getByText("CC-2026-0002")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Editar" })[0]).toHaveAttribute(
+      "href",
+      "/cuenta-cobro/CC-2026-0001/editar"
+    );
     expect(screen.getByText("Pendiente")).toBeInTheDocument();
     expect(screen.getByText("Pagada")).toBeInTheDocument();
   });
@@ -79,7 +91,10 @@ describe("HistorialList", () => {
     render(<HistorialList />);
     await screen.findByText("CC-2026-0001");
 
-    await user.type(screen.getByPlaceholderText("Buscar por consecutivo o cliente"), "Erick");
+    await user.type(
+      screen.getByPlaceholderText("Buscar por consecutivo o cliente"),
+      "Erick"
+    );
 
     expect(screen.queryByText("CC-2026-0001")).not.toBeInTheDocument();
     expect(screen.getByText("CC-2026-0002")).toBeInTheDocument();
@@ -105,18 +120,27 @@ describe("HistorialList", () => {
     await user.click(filas[0]);
 
     expect(screen.getByText("Mantenimiento")).toBeInTheDocument();
-    expect(screen.getByText("Sin abonos registrados todavía.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Sin abonos registrados todavía.")
+    ).toBeInTheDocument();
   });
 
   it("registra un abono y actualiza el saldo mostrado", async () => {
     const user = userEvent.setup();
     fetchMock.mockImplementation((url: string, options?: RequestInit) => {
       if (!options) {
-        return Promise.resolve({ ok: true, json: async () => [cuentaPendiente, cuentaPagada] });
+        return Promise.resolve({
+          ok: true,
+          json: async () => [cuentaPendiente, cuentaPagada],
+        });
       }
       return Promise.resolve({
         ok: true,
-        json: async () => ({ ...cuentaPendiente, saldo: 600, abonos: [{ valor: 400, fecha: "2026-05-18T00:00:00.000Z" }] }),
+        json: async () => ({
+          ...cuentaPendiente,
+          saldo: 600,
+          abonos: [{ valor: 400, fecha: "2026-05-18T00:00:00.000Z" }],
+        }),
       });
     });
 
@@ -128,7 +152,9 @@ describe("HistorialList", () => {
     await user.click(screen.getByText("Registrar abono"));
 
     await waitFor(() => {
-      expect(screen.getByText("Abono registrado correctamente.")).toBeInTheDocument();
+      expect(
+        screen.getByText("Abono registrado correctamente.")
+      ).toBeInTheDocument();
     });
 
     const fila = screen.getByText("CC-2026-0001").closest("tr") as HTMLElement;

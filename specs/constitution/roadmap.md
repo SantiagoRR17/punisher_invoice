@@ -19,6 +19,7 @@ _Features completadas, en orden de implementación._
 11. **011 · Consecutivo `COT-{año}-####` y abono informativo en cotización** — cada cotización recibe un consecutivo propio (contador independiente del de cuentas de cobro) y el mismo selector de abono (ninguno/50/60/manual) que las cuentas de cobro, mostrado como referencia (ABONO/SALDO) en el PDF.
 12. **012 · Historial de cotizaciones** — pestañas en `/historial` (Cotizaciones / Cuentas de cobro); la pestaña de cotizaciones permite listar, buscar, ver detalle, re-descargar el PDF y editar una cotización (reutilizando el formulario en `/cotizacion/{id}/editar`) conservando su consecutivo.
 13. **013 · Generar cuenta de cobro a partir de una cotización** — botón "Generar cuenta de cobro" en el historial de cotizaciones que abre `/cuenta-cobro?cotizacion={id}` con cliente, ítems y abono precargados; la cuenta se crea con su propio consecutivo `CC-{año}-####` sin modificar la cotización de origen.
+14. **014 · Gestión de cotizaciones y cuentas de cobro** — notas adicionales opcionales en cotizaciones y cuentas de cobro, edición de cuentas preservando abonos y borrado lógico de cotizaciones sin reutilizar consecutivos. La nota tipo contrato fija quedó excluida.
 
 ## Correcciones / mantenimiento 🔧
 
@@ -26,16 +27,11 @@ _Ajustes transversales que no son una feature nueva. Cada uno documenta sus erro
 
 - **Cotizaciones legacy (edición y búsqueda)** — normaliza en lectura las cotizaciones creadas antes de las features 010/011 (sin `tipoDocumento`, `consecutivo`, `nombre` o `abono`). Corrige: crash del buscador del historial (`toLowerCase` sobre campo indefinido), error "No se pudo actualizar la cotización" (PUT 400 por `tipoDocumento` faltante) y el botón de guardar que no reaccionaba (excepción en `validate()`). Ver `DOCS/014-fix-cotizaciones-legacy-errores-implementacion.md`.
 
-## Siguiente 🔜
-
-_Lo próximo a abordar. Idealmente una sola feature "en curso" a la vez._
-
-_Sin una feature concreta en curso — ver "Backlog / ideas" para las próximas candidatas._
-
 ## Backlog / ideas 💡
 
 _Sin comprometer ni ordenar del todo. Ideas que respetan la constitución._
 
+- Revisar el espacio de almacenamiento disponible y definir backups mensuales de cotizaciones y cuentas de cobro; abordarlo como feature operativa independiente después de la 014.
 - Control de permisos por rol entre dueño y contadora.
 - Auditoría de cambios sobre cuentas de cobro.
 - Trazabilidad cotización → cuenta de cobro: marcar una cotización como "facturada" y guardar el vínculo al consecutivo de la cuenta generada (feature 013 dejó la conversión sin vínculo persistente).

@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event";
 import CotizacionForm from "@/components/CotizacionForm";
 
 vi.mock("@react-pdf/renderer", () => ({
-  pdf: () => ({ toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }) }),
+  pdf: () => ({
+    toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }),
+  }),
   Document: () => null,
   Page: () => null,
   View: () => null,
@@ -27,7 +29,10 @@ afterEach(() => {
 });
 
 async function fillCliente(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Nombre completo"), "Nohora Stella Coronado");
+  await user.type(
+    screen.getByLabelText("Nombre completo"),
+    "Nohora Stella Coronado"
+  );
   await user.type(screen.getByLabelText("Cédula"), "51607476");
   await user.type(screen.getByLabelText("Dirección"), "Cl 74a #78 16");
   await user.type(screen.getByLabelText("Celular"), "300 123 4567");
@@ -39,7 +44,9 @@ describe("CotizacionForm", () => {
 
     expect(screen.getByLabelText("Nombre completo")).toBeInTheDocument();
     expect(screen.getByLabelText("Descripción del ítem 1")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Descargar PDF" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Descargar PDF" })
+    ).toBeInTheDocument();
   });
 
   it("calcula el total de la fila y el total general en vivo", async () => {
@@ -62,7 +69,9 @@ describe("CotizacionForm", () => {
     expect(screen.getByLabelText("Descripción del ítem 2")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Eliminar ítem 2" }));
-    expect(screen.queryByLabelText("Descripción del ítem 2")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Descripción del ítem 2")
+    ).not.toBeInTheDocument();
   });
 
   it("muestra errores de validación cuando faltan datos obligatorios", async () => {
@@ -87,28 +96,44 @@ describe("CotizacionForm", () => {
         fecha: new Date("2026-05-16").toISOString(),
       }),
     });
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
 
     const user = userEvent.setup();
     render(<CotizacionForm />);
 
     await fillCliente(user);
-    await user.type(screen.getByLabelText("Descripción del ítem 1"), "Portón levadizo");
+    await user.type(
+      screen.getByLabelText("Descripción del ítem 1"),
+      "Portón levadizo"
+    );
     await user.type(screen.getByLabelText("Cantidad del ítem 1"), "2");
     await user.type(screen.getByLabelText("Valor unitario del ítem 1"), "100");
+    await user.type(
+      screen.getByLabelText("Notas adicionales"),
+      "Entrega después de las 5 p. m."
+    );
 
     await user.click(screen.getByRole("button", { name: "Descargar PDF" }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/cotizaciones",
-        expect.objectContaining({ method: "POST" })
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining(
+            '"notas":"Entrega después de las 5 p. m."'
+          ),
+        })
       );
     });
 
     await waitFor(() => {
       expect(
-        screen.getByText("Cotización COT-2026-0001 guardada y PDF descargado correctamente.")
+        screen.getByText(
+          "Cotización COT-2026-0001 guardada y PDF descargado correctamente."
+        )
       ).toBeInTheDocument();
     });
 

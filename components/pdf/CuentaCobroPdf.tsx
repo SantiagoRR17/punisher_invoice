@@ -1,4 +1,11 @@
-import { Document, Page, View, Text, Image, StyleSheet } from "@react-pdf/renderer";
+import {
+  Document,
+  Page,
+  View,
+  Text,
+  Image,
+  StyleSheet,
+} from "@react-pdf/renderer";
 import { formatCurrencyCOP } from "@/lib/currency";
 import type { CuentaCobro } from "@/models/CuentaCobro";
 import {
@@ -16,7 +23,8 @@ const FORMA_PAGO = [
   {
     Icon: IconBanco,
     label: "DAVIVIENDA:",
-    detalle: "0570 4518 7009 3346 – Ahorros – a nombre de ERICK JULIAN DUEÑAS FORERO",
+    detalle:
+      "0570 4518 7009 3346 – Ahorros – a nombre de ERICK JULIAN DUEÑAS FORERO",
   },
   { Icon: IconWallet, label: "NEQUI:", detalle: "322 200 3921" },
   { Icon: IconBanco, label: "Bre-B:", detalle: "322 200 3921" },
@@ -30,7 +38,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   body: { padding: 20 },
-  titleRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
+  titleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
   clienteBlock: { maxWidth: 220 },
   sectionLabel: {
     fontSize: 9,
@@ -40,9 +52,23 @@ const styles = StyleSheet.create({
   },
   clienteText: { fontSize: 9, marginBottom: 2 },
   clienteNombre: { fontFamily: "Helvetica-Bold" },
-  title: { fontSize: 18, fontFamily: "Helvetica-Bold", textAlign: "right", marginBottom: 8 },
-  metaRow: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginBottom: 2 },
-  metaLabel: { fontSize: 8, fontFamily: "Helvetica-Bold", color: COLORS.accent },
+  title: {
+    fontSize: 18,
+    fontFamily: "Helvetica-Bold",
+    textAlign: "right",
+    marginBottom: 8,
+  },
+  metaRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 8,
+    marginBottom: 2,
+  },
+  metaLabel: {
+    fontSize: 8,
+    fontFamily: "Helvetica-Bold",
+    color: COLORS.accent,
+  },
   metaValue: { fontSize: 8 },
   table: { marginTop: 8, borderWidth: 1, borderColor: COLORS.dark },
   tableHeaderRow: { flexDirection: "row", backgroundColor: COLORS.dark },
@@ -52,13 +78,21 @@ const styles = StyleSheet.create({
     fontFamily: "Helvetica-Bold",
     padding: 6,
   },
-  tableRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "#dddddd" },
+  tableRow: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: "#dddddd",
+  },
   tableCell: { fontSize: 8, padding: 6 },
   colDescripcion: { width: "50%" },
   colCantidad: { width: "16%", textAlign: "center" },
   colValorUnitario: { width: "17%", textAlign: "right" },
   colValorTotal: { width: "17%", textAlign: "right" },
-  summaryRow: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "#dddddd" },
+  summaryRow: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: "#dddddd",
+  },
   summaryLabel: {
     width: "83%",
     fontSize: 9,
@@ -103,7 +137,12 @@ const styles = StyleSheet.create({
     color: COLORS.accent,
     marginBottom: 6,
   },
-  formaPagoRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginBottom: 6 },
+  formaPagoRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    marginBottom: 6,
+  },
   formaPagoBadge: {
     width: 16,
     height: 16,
@@ -113,7 +152,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   formaPagoLabel: { fontSize: 8, fontFamily: "Helvetica-Bold" },
-  formaPagoDetalle: { fontSize: 7.5, color: COLORS.textMuted, marginTop: 1, maxWidth: 180 },
+  formaPagoDetalle: {
+    fontSize: 7.5,
+    color: COLORS.textMuted,
+    marginTop: 1,
+    maxWidth: 180,
+  },
   qrBlock: { alignItems: "center" },
   qrPlaceholder: {
     width: 80,
@@ -125,8 +169,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 6,
   },
-  qrPlaceholderText: { fontSize: 6.5, color: COLORS.textMuted, textAlign: "center" },
-  qrImage: { width: 80, height: 80, objectFit: "contain", borderWidth: 1, borderColor: COLORS.dark },
+  qrPlaceholderText: {
+    fontSize: 6.5,
+    color: COLORS.textMuted,
+    textAlign: "center",
+  },
+  qrImage: {
+    width: 80,
+    height: 80,
+    objectFit: "contain",
+    borderWidth: 1,
+    borderColor: COLORS.dark,
+  },
   qrCaption: {
     fontSize: 6.5,
     fontFamily: "Helvetica-Bold",
@@ -147,17 +201,40 @@ const styles = StyleSheet.create({
   },
   signatureText: { fontSize: 8, fontFamily: "Helvetica-Bold" },
   signatureTitular: { fontSize: 7, color: COLORS.textMuted, marginTop: 1 },
-  signatureImage: { width: 190, height: 95, objectFit: "contain", marginTop: 6 },
+  signatureImage: {
+    width: 190,
+    height: 95,
+    objectFit: "contain",
+    marginTop: 6,
+  },
+  notes: { marginTop: 12 },
+  notesText: { fontSize: 8, color: COLORS.textMuted },
+  notesLabel: { fontFamily: "Helvetica-Bold", color: COLORS.dark },
 });
 
 interface CuentaCobroPdfProps {
-  cuenta: Pick<CuentaCobro, "cliente" | "items" | "consecutivo" | "fecha" | "total" | "abonos" | "saldo">;
+  cuenta: Pick<
+    CuentaCobro,
+    | "cliente"
+    | "items"
+    | "consecutivo"
+    | "fecha"
+    | "total"
+    | "abonos"
+    | "saldo"
+    | "notas"
+  >;
   firmaUrl?: string;
   qrUrl?: string;
 }
 
-export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroPdfProps) {
-  const { cliente, items, consecutivo, fecha, total, abonos, saldo } = cuenta;
+export default function CuentaCobroPdf({
+  cuenta,
+  firmaUrl,
+  qrUrl,
+}: CuentaCobroPdfProps) {
+  const { cliente, items, consecutivo, fecha, total, abonos, saldo, notas } =
+    cuenta;
   const abonoTotal = abonos.reduce((sum, abono) => sum + abono.valor, 0);
 
   return (
@@ -170,9 +247,14 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
             <View style={styles.clienteBlock}>
               <Text style={styles.sectionLabel}>DATOS DEL CLIENTE</Text>
               <Text style={styles.clienteText}>
-                {cliente.tipoDocumento === "NIT" ? "Señores" : cliente.tratamiento}:
+                {cliente.tipoDocumento === "NIT"
+                  ? "Señores"
+                  : cliente.tratamiento}
+                :
               </Text>
-              <Text style={[styles.clienteText, styles.clienteNombre]}>{cliente.nombre}</Text>
+              <Text style={[styles.clienteText, styles.clienteNombre]}>
+                {cliente.nombre}
+              </Text>
               <Text style={styles.clienteText}>
                 {cliente.tipoDocumento ?? "CC"} {cliente.cedula}
               </Text>
@@ -194,21 +276,34 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
 
           <View style={styles.table}>
             <View style={styles.tableHeaderRow}>
-              <Text style={[styles.tableHeaderCell, styles.colDescripcion]}>DESCRIPCIÓN</Text>
-              <Text style={[styles.tableHeaderCell, styles.colCantidad]}>CANTIDAD</Text>
+              <Text style={[styles.tableHeaderCell, styles.colDescripcion]}>
+                DESCRIPCIÓN
+              </Text>
+              <Text style={[styles.tableHeaderCell, styles.colCantidad]}>
+                CANTIDAD
+              </Text>
               <Text style={[styles.tableHeaderCell, styles.colValorUnitario]}>
                 VALOR UNITARIO
               </Text>
-              <Text style={[styles.tableHeaderCell, styles.colValorTotal]}>VALOR TOTAL</Text>
+              <Text style={[styles.tableHeaderCell, styles.colValorTotal]}>
+                VALOR TOTAL
+              </Text>
             </View>
 
             {items.map((item, index) => (
               <View
                 key={index}
-                style={[styles.tableRow, { backgroundColor: tableRowBackground(index) }]}
+                style={[
+                  styles.tableRow,
+                  { backgroundColor: tableRowBackground(index) },
+                ]}
               >
-                <Text style={[styles.tableCell, styles.colDescripcion]}>{item.descripcion}</Text>
-                <Text style={[styles.tableCell, styles.colCantidad]}>{item.cantidad}</Text>
+                <Text style={[styles.tableCell, styles.colDescripcion]}>
+                  {item.descripcion}
+                </Text>
+                <Text style={[styles.tableCell, styles.colCantidad]}>
+                  {item.cantidad}
+                </Text>
                 <Text style={[styles.tableCell, styles.colValorUnitario]}>
                   {formatCurrencyCOP(item.valorUnitario)}
                 </Text>
@@ -219,10 +314,15 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
             ))}
 
             <View
-              style={[styles.summaryRow, { backgroundColor: tableRowBackground(items.length) }]}
+              style={[
+                styles.summaryRow,
+                { backgroundColor: tableRowBackground(items.length) },
+              ]}
             >
               <Text style={styles.summaryLabel}>TOTAL</Text>
-              <Text style={styles.summaryValue}>{formatCurrencyCOP(total)}</Text>
+              <Text style={styles.summaryValue}>
+                {formatCurrencyCOP(total)}
+              </Text>
             </View>
 
             {abonoTotal > 0 && (
@@ -233,7 +333,9 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
                 ]}
               >
                 <Text style={styles.summaryLabel}>ABONO</Text>
-                <Text style={styles.summaryValue}>{formatCurrencyCOP(abonoTotal)}</Text>
+                <Text style={styles.summaryValue}>
+                  {formatCurrencyCOP(abonoTotal)}
+                </Text>
               </View>
             )}
 
@@ -242,6 +344,15 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
               <Text style={styles.saldoValue}>{formatCurrencyCOP(saldo)}</Text>
             </View>
           </View>
+
+          {notas?.trim() && (
+            <View style={styles.notes}>
+              <Text style={styles.notesText}>
+                <Text style={styles.notesLabel}>NOTAS ADICIONALES: </Text>
+                {notas}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.bottomRow}>
             <View style={styles.formaPago}>
@@ -267,7 +378,9 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
                 </>
               ) : (
                 <View style={styles.qrPlaceholder}>
-                  <Text style={styles.qrPlaceholderText}>QR de pagos próximamente</Text>
+                  <Text style={styles.qrPlaceholderText}>
+                    QR de pagos próximamente
+                  </Text>
                 </View>
               )}
             </View>
@@ -277,7 +390,9 @@ export default function CuentaCobroPdf({ cuenta, firmaUrl, qrUrl }: CuentaCobroP
               <Text style={[styles.thanksLine, styles.thanksLineBold]}>
                 ¡Fue un gusto realizar tu proyecto juntos!
               </Text>
-              {firmaUrl && <Image src={firmaUrl} style={styles.signatureImage} />}
+              {firmaUrl && (
+                <Image src={firmaUrl} style={styles.signatureImage} />
+              )}
               <View style={styles.signaturePlaceholder}>
                 <Text style={styles.signatureText}>EL TALLER DEL SOLDADOR</Text>
                 <Text style={styles.signatureTitular}>{EMPRESA.titular}</Text>

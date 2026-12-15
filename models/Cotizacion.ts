@@ -28,4 +28,6 @@ export interface Cotizacion {
   abono: number;
   fecha: Date;
   createdAt: Date;
+  notas?: string;
+  deletedAt?: Date | null;
 }

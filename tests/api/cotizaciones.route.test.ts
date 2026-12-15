@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import type { Session } from "next-auth";
 
@@ -79,7 +87,9 @@ describe("POST /api/cotizaciones", () => {
         method: "POST",
         body: JSON.stringify({
           cliente,
-          items: [{ descripcion: "Item", cantidad: 1, valorUnitario: 1_000_000_001 }],
+          items: [
+            { descripcion: "Item", cantidad: 1, valorUnitario: 1_000_000_001 },
+          ],
         }),
       })
     );
@@ -96,7 +106,9 @@ describe("POST /api/cotizaciones", () => {
         method: "POST",
         body: JSON.stringify({
           cliente,
-          items: [{ descripcion: "Mantenimiento", cantidad: 2, valorUnitario: 50000 }],
+          items: [
+            { descripcion: "Mantenimiento", cantidad: 2, valorUnitario: 50000 },
+          ],
           abono: 0,
         }),
       })
@@ -117,7 +129,9 @@ describe("POST /api/cotizaciones", () => {
         method: "POST",
         body: JSON.stringify({
           cliente,
-          items: [{ descripcion: "Mantenimiento", cantidad: 2, valorUnitario: 50000 }],
+          items: [
+            { descripcion: "Mantenimiento", cantidad: 2, valorUnitario: 50000 },
+          ],
           abono: 60000,
         }),
       })
@@ -138,7 +152,9 @@ describe("POST /api/cotizaciones", () => {
         method: "POST",
         body: JSON.stringify({
           cliente,
-          items: [{ descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 }],
+          items: [
+            { descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 },
+          ],
           abono: 60000,
         }),
       })
@@ -155,14 +171,41 @@ describe("POST /api/cotizaciones", () => {
       new Request("http://localhost/api/cotizaciones", {
         method: "POST",
         body: JSON.stringify({
-          cliente: { ...cliente, tipoDocumento: "NIT", cedula: "900.123.456-7" },
-          items: [{ descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 }],
+          cliente: {
+            ...cliente,
+            tipoDocumento: "NIT",
+            cedula: "900.123.456-7",
+          },
+          items: [
+            { descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 },
+          ],
           abono: 0,
         }),
       })
     );
 
     expect(response.status).toBe(201);
+  });
+
+  it("rechaza notas adicionales que exceden el límite", async () => {
+    mockAuth.mockResolvedValue(sesionValida);
+    const { POST } = await import("@/app/api/cotizaciones/route");
+
+    const response = await POST(
+      new Request("http://localhost/api/cotizaciones", {
+        method: "POST",
+        body: JSON.stringify({
+          cliente,
+          items: [
+            { descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 },
+          ],
+          abono: 0,
+          notas: "x".repeat(5001),
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
   });
 
   it("rechaza un tipo de documento inválido", async () => {
@@ -174,7 +217,9 @@ describe("POST /api/cotizaciones", () => {
         method: "POST",
         body: JSON.stringify({
           cliente: { ...cliente, tipoDocumento: "PASAPORTE" },
-          items: [{ descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 }],
+          items: [
+            { descripcion: "Mantenimiento", cantidad: 1, valorUnitario: 50000 },
+          ],
         }),
       })
     );

@@ -34,4 +34,5 @@ export interface CuentaCobro {
   saldo: number;
   fecha: Date;
   createdAt: Date;
+  notas?: string;
 }

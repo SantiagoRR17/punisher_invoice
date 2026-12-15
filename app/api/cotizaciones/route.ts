@@ -8,6 +8,7 @@ const MAX_DESCRIPCION = 5000;
 const MAX_ITEMS = 50;
 const MAX_CANTIDAD = 10_000;
 const MAX_VALOR_UNITARIO = 1_000_000_000;
+const MAX_NOTAS = 5000;
 
 export async function GET() {
   const session = await auth();
@@ -40,7 +41,8 @@ function isValidCliente(cliente: unknown): cliente is ClienteCotizacion {
 }
 
 function isValidItems(items: unknown): items is ItemCotizacion[] {
-  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return false;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS)
+    return false;
 
   return items.every((item) => {
     if (!item || typeof item !== "object") return false;
@@ -66,6 +68,13 @@ function isValidAbono(abono: unknown): abono is number {
   return typeof abono === "number" && Number.isFinite(abono) && abono >= 0;
 }
 
+function isValidNotas(notas: unknown): notas is string | undefined {
+  return (
+    notas === undefined ||
+    (typeof notas === "string" && notas.length <= MAX_NOTAS)
+  );
+}
+
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user) {
@@ -78,13 +87,20 @@ export async function POST(request: Request) {
     !body ||
     !isValidCliente(body.cliente) ||
     !isValidItems(body.items) ||
-    !isValidAbono(body.abono)
+    !isValidAbono(body.abono) ||
+    !isValidNotas(body.notas)
   ) {
-    return NextResponse.json({ error: "Datos de la cotización inválidos." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Datos de la cotización inválidos." },
+      { status: 400 }
+    );
   }
 
   const items = body.items as ItemCotizacion[];
-  const total = items.reduce((sum, item) => sum + item.cantidad * item.valorUnitario, 0);
+  const total = items.reduce(
+    (sum, item) => sum + item.cantidad * item.valorUnitario,
+    0
+  );
 
   if (body.abono > total) {
     return NextResponse.json(
@@ -97,6 +113,7 @@ export async function POST(request: Request) {
     cliente: body.cliente,
     items,
     abono: body.abono,
+    notas: body.notas ?? "",
   });
 
   return NextResponse.json(cotizacion, { status: 201 });

@@ -22,7 +22,9 @@ export default async function EditarCotizacionPage({
         <Link className={styles.backLink} href="/historial">
           ← Volver al historial
         </Link>
-        <h1 className={styles.title}>Editar cotización {cotizacion.consecutivo}</h1>
+        <h1 className={styles.title}>
+          Editar cotización {cotizacion.consecutivo}
+        </h1>
       </header>
 
       <div className={styles.content}>
@@ -33,6 +35,7 @@ export default async function EditarCotizacionPage({
             cliente: cotizacion.cliente,
             items: cotizacion.items,
             abono: cotizacion.abono,
+            notas: cotizacion.notas,
           }}
         />
       </div>
@@ -41,7 +44,10 @@ export default async function EditarCotizacionPage({
         <span className={styles.footerIcon} aria-hidden="true">
           ⚒
         </span>
-        <span>El Taller del Soldador — Soluciones metálicas con calidad, fuerza y compromiso</span>
+        <span>
+          El Taller del Soldador — Soluciones metálicas con calidad, fuerza y
+          compromiso
+        </span>
       </footer>
     </main>
   );
