@@ -44,6 +44,7 @@ export function tableRowBackground(index: number): string {
 
 export const EMPRESA = {
   nombre: "EL TALLER DEL SOLDADOR",
+  nit: "1015447307-0",
   taglineLinea1: "SOLUCIONES METÁLICAS",
   taglineLinea2: "CON CALIDAD, FUERZA Y COMPROMISO",
   taglineFooter: "CALIDAD EN CADA UNIÓN, COMPROMISO EN CADA PROYECTO",
@@ -131,6 +132,12 @@ const styles = StyleSheet.create({
   },
   logo: { width: 108, height: 108, marginRight: 8 },
   companyName: { fontSize: 12, fontFamily: "Helvetica-Bold", color: COLORS.dark },
+  companyNit: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: COLORS.accent,
+    marginTop: 3,
+  },
   companyTaglineLinea1: { fontSize: 6.5, color: COLORS.accent, marginTop: 3, fontFamily: "Helvetica-Bold" },
   companyTaglineLinea2: { fontSize: 6, color: COLORS.textMuted, marginTop: 1, maxWidth: 140 },
   rightPanel: {
@@ -199,6 +206,7 @@ export function PdfHeader({ fecha }: PdfHeaderProps = {}) {
           <Image src="/logo.png" style={styles.logo} />
           <View>
             <Text style={styles.companyName}>{EMPRESA.nombre}</Text>
+            <Text style={styles.companyNit}>NIT {EMPRESA.nit}</Text>
             <Text style={styles.companyTaglineLinea1}>{EMPRESA.taglineLinea1}</Text>
             <Text style={styles.companyTaglineLinea2}>{EMPRESA.taglineLinea2}</Text>
           </View>

@@ -20,6 +20,7 @@ _Features completadas, en orden de implementación._
 12. **012 · Historial de cotizaciones** — pestañas en `/historial` (Cotizaciones / Cuentas de cobro); la pestaña de cotizaciones permite listar, buscar, ver detalle, re-descargar el PDF y editar una cotización (reutilizando el formulario en `/cotizacion/{id}/editar`) conservando su consecutivo.
 13. **013 · Generar cuenta de cobro a partir de una cotización** — botón "Generar cuenta de cobro" en el historial de cotizaciones que abre `/cuenta-cobro?cotizacion={id}` con cliente, ítems y abono precargados; la cuenta se crea con su propio consecutivo `CC-{año}-####` sin modificar la cotización de origen.
 14. **014 · Gestión de cotizaciones y cuentas de cobro** — notas adicionales opcionales en cotizaciones y cuentas de cobro, edición de cuentas preservando abonos y borrado lógico de cotizaciones sin reutilizar consecutivos. La nota tipo contrato fija quedó excluida.
+15. **015 · NIT de la empresa en cotizaciones y cuentas de cobro** — muestra `1015447307-0` debajo del nombre empresarial en ambos PDF, conservando el logo y separando el NIT del emisor del NIT del cliente.
 
 ## Correcciones / mantenimiento 🔧
 
