@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import JSZip from "jszip";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -9,10 +11,10 @@ import {
 import userEvent from "@testing-library/user-event";
 import HistorialList from "@/components/HistorialList";
 
+const pdfMock = vi.hoisted(() => vi.fn());
+
 vi.mock("@react-pdf/renderer", () => ({
-  pdf: () => ({
-    toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }),
-  }),
+  pdf: pdfMock,
   Document: () => null,
   Page: () => null,
   View: () => null,
@@ -37,7 +39,7 @@ const cuentaPendiente = {
   total: 1000,
   abonos: [],
   saldo: 1000,
-  fecha: "2026-05-16T00:00:00.000Z",
+  fecha: "2026-05-16T12:00:00.000Z",
 };
 
 const cuentaPagada = {
@@ -52,6 +54,10 @@ const cuentaPagada = {
 const fetchMock = vi.fn();
 
 beforeEach(() => {
+  pdfMock.mockReset();
+  pdfMock.mockReturnValue({
+    toBlob: async () => new Blob(["pdf"], { type: "application/pdf" }),
+  });
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockImplementation((url: string, options?: RequestInit) => {
     if (!options || options.method === undefined) {
@@ -173,5 +179,174 @@ describe("HistorialList", () => {
     expect(
       await screen.findByText("El abono no puede ser mayor al saldo pendiente.")
     ).toBeInTheDocument();
+  });
+
+  it("exporta solo las cuentas que coinciden con los filtros actuales", async () => {
+    const user = userEvent.setup();
+    const createObjectURLSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:zip");
+    let downloadName = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      downloadName = this.download;
+    });
+
+    render(<HistorialList />);
+    await screen.findByText("CC-2026-0001");
+    await user.type(
+      screen.getByPlaceholderText("Buscar por consecutivo o cliente"),
+      "Erick"
+    );
+    await user.click(screen.getByLabelText("Pagadas"));
+    await user.click(screen.getByRole("button", { name: "Exportar ZIP" }));
+
+    expect(
+      screen.getByRole("dialog", { name: "¿Qué cuentas deseas incluir?" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Respetar filtros actuales (1)" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Todas las cuentas del periodo (2)" })
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Respetar filtros actuales (1)" })
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent("(1 PDF)");
+    expect(downloadName).toMatch(/^cuentas-cobro_hasta-.*\.zip$/);
+
+    const downloadedBlob = createObjectURLSpy.mock.calls[0][0];
+    expect(downloadedBlob).toBeInstanceOf(Blob);
+    if (!(downloadedBlob instanceof Blob)) {
+      throw new Error("La exportación no generó un Blob ZIP.");
+    }
+    const zip = await JSZip.loadAsync(downloadedBlob);
+    expect(Object.keys(zip.files)).toEqual([
+      "CC-2026-0002_Erick-Duenas_2026-05-16.pdf",
+    ]);
+    expect(await zip.file(Object.keys(zip.files)[0])?.async("text")).toBe(
+      "pdf"
+    );
+  });
+
+  it("permite exportar todas las cuentas del periodo aunque la tabla esté filtrada", async () => {
+    const user = userEvent.setup();
+    const createObjectURLSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:zip");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    render(<HistorialList />);
+    await screen.findByText("CC-2026-0001");
+    await user.type(
+      screen.getByPlaceholderText("Buscar por consecutivo o cliente"),
+      "Erick"
+    );
+    await user.click(screen.getByLabelText("Pagadas"));
+    await user.click(screen.getByRole("button", { name: "Exportar ZIP" }));
+    await user.click(
+      screen.getByRole("button", { name: "Todas las cuentas del periodo (2)" })
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent("(2 PDF)");
+
+    const downloadedBlob = createObjectURLSpy.mock.calls[0][0];
+    expect(downloadedBlob).toBeInstanceOf(Blob);
+    if (!(downloadedBlob instanceof Blob)) {
+      throw new Error("La exportación no generó un Blob ZIP.");
+    }
+    const zip = await JSZip.loadAsync(downloadedBlob);
+    expect(Object.keys(zip.files).sort()).toEqual([
+      "CC-2026-0001_Nohora-Stella-Coronado_2026-05-16.pdf",
+      "CC-2026-0002_Erick-Duenas_2026-05-16.pdf",
+    ]);
+  });
+
+  it("rechaza un rango invertido antes de abrir la ventana de exportación", async () => {
+    const user = userEvent.setup();
+    render(<HistorialList />);
+    await screen.findByText("CC-2026-0001");
+
+    await user.click(screen.getByLabelText("Rango personalizado"));
+    fireEvent.change(screen.getByLabelText("Desde"), {
+      target: { value: "2026-06-02" },
+    });
+    fireEvent.change(screen.getByLabelText("Hasta"), {
+      target: { value: "2026-06-01" },
+    });
+    await user.click(screen.getByRole("button", { name: "Exportar ZIP" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La fecha inicial no puede ser posterior a la fecha final."
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("permite elegir un mes y año específicos", async () => {
+    const user = userEvent.setup();
+    render(<HistorialList />);
+    await screen.findByText("CC-2026-0001");
+
+    await user.click(screen.getByLabelText("Un mes"));
+    await user.selectOptions(screen.getByLabelText("Mes"), "05");
+    await user.clear(screen.getByLabelText("Año"));
+    await user.type(screen.getByLabelText("Año"), "2026");
+    await user.click(screen.getByRole("button", { name: "Exportar ZIP" }));
+
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Periodo: mayo de 2026."
+    );
+    expect(
+      screen.getByRole("button", { name: "Todas las cuentas del periodo (2)" })
+    ).toBeInTheDocument();
+  });
+
+  it("informa cuando el periodo no tiene cuentas y desactiva la exportación", async () => {
+    const user = userEvent.setup();
+    render(<HistorialList />);
+    await screen.findByText("CC-2026-0001");
+
+    await user.click(screen.getByLabelText("Rango personalizado"));
+    fireEvent.change(screen.getByLabelText("Desde"), {
+      target: { value: "2099-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Hasta"), {
+      target: { value: "2099-01-31" },
+    });
+    await user.click(screen.getByRole("button", { name: "Exportar ZIP" }));
+
+    expect(
+      await screen.findByText("No hay cuentas de cobro en este periodo.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Todas las cuentas del periodo (0)" })
+    ).toBeDisabled();
+  });
+
+  it("muestra un error y no descarga ZIP si falla la generación de un PDF", async () => {
+    const user = userEvent.setup();
+    const createObjectURLSpy = vi.spyOn(URL, "createObjectURL");
+    pdfMock.mockReturnValue({
+      toBlob: async () => {
+        throw new Error("Error de renderer de prueba.");
+      },
+    });
+
+    render(<HistorialList />);
+    await screen.findByText("CC-2026-0001");
+    await user.click(screen.getByRole("button", { name: "Exportar ZIP" }));
+    await user.click(
+      screen.getByRole("button", { name: "Todas las cuentas del periodo (2)" })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se pudo completar el ZIP. Error de renderer de prueba."
+    );
+    expect(createObjectURLSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });
